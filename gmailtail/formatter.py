@@ -1,0 +1,187 @@
+"""
+Output formatting for gmailtail
+"""
+
+import json
+import sys
+from typing import Dict, Any, List, Optional
+
+from .config import Config
+
+
+class OutputFormatter:
+    """Handle different output formats for email messages"""
+    
+    def __init__(self, config: Config):
+        self.config = config
+    
+    def format_message(self, message: Dict[str, Any]) -> str:
+        """Format a single message according to the configured output format"""
+        # Filter fields if specified
+        if self.config.output.fields:
+            filtered_message = {}
+            for field in self.config.output.fields:
+                if field in message:
+                    filtered_message[field] = message[field]
+            message = filtered_message
+        
+        # Format according to output format
+        if self.config.output.format == 'json':
+            return self._format_json(message)
+        elif self.config.output.format == 'json-lines':
+            return self._format_json_lines(message)
+        elif self.config.output.format == 'compact':
+            return self._format_compact(message)
+        else:
+            return self._format_json(message)
+    
+    def _format_json(self, message: Dict[str, Any]) -> str:
+        """Format as pretty JSON"""
+        if self.config.output.pretty:
+            return json.dumps(message, indent=2, ensure_ascii=False)
+        else:
+            return json.dumps(message, ensure_ascii=False)
+    
+    def _format_json_lines(self, message: Dict[str, Any]) -> str:
+        """Format as JSON Lines (one JSON object per line)"""
+        return json.dumps(message, ensure_ascii=False)
+    
+    def _format_compact(self, message: Dict[str, Any]) -> str:
+        """Format as compact single-line representation"""
+        timestamp = message.get('timestamp', 'unknown')
+        subject = message.get('subject', 'No subject')
+        from_addr = message.get('from', {})
+        from_email = from_addr.get('email', 'unknown') if isinstance(from_addr, dict) else str(from_addr)
+        
+        # Extract name if available
+        from_name = from_addr.get('name', '') if isinstance(from_addr, dict) else ''
+        
+        # Use name if available, otherwise email
+        sender_display = from_name if from_name else from_email
+        
+        # Truncate subject if too long
+        if len(subject) > 60:
+            subject = subject[:57] + "..."
+        
+        # Truncate sender if too long
+        if len(sender_display) > 30:
+            sender_display = sender_display[:27] + "..."
+        
+        # Format timestamp to be more readable
+        formatted_timestamp = timestamp
+        if timestamp != 'unknown':
+            try:
+                # If timestamp is in ISO format, make it shorter
+                if 'T' in timestamp:
+                    formatted_timestamp = timestamp.split('T')[0] + ' ' + timestamp.split('T')[1][:8]
+            except:
+                pass
+        
+        return f"[{formatted_timestamp}] {sender_display:<30} | {subject}"
+    
+    def output_message(self, message: Dict[str, Any]):
+        """Output a formatted message to stdout"""
+        formatted = self.format_message(message)
+        print(formatted)
+        sys.stdout.flush()
+    
+    def output_error(self, error: str):
+        """Output an error message to stderr"""
+        if not self.config.quiet:
+            print(f"Error: {error}", file=sys.stderr)
+    
+    def output_info(self, info: str):
+        """Output an info message to stderr (if not quiet)"""
+        if not self.config.quiet:
+            print(info, file=sys.stderr)
+    
+    def output_verbose(self, info: str):
+        """Output a verbose message to stderr (if verbose mode)"""
+        if self.config.verbose:
+            print(f"[VERBOSE] {info}", file=sys.stderr)
+
+    def format_readable(self, message: Dict[str, Any], include_body: bool = True) -> str:
+        """Format a message in human-readable format for display"""
+        lines = []
+
+        # Header separator
+        lines.append("=" * 78)
+
+        # From
+        from_addr = message.get('from', {})
+        if isinstance(from_addr, dict):
+            from_name = from_addr.get('name', '')
+            from_email = from_addr.get('email', '')
+            if from_name:
+                from_display = f"{from_name} <{from_email}>"
+            else:
+                from_display = from_email
+        else:
+            from_display = str(from_addr)
+        lines.append(f"From:    {from_display}")
+
+        # To
+        to_addrs = message.get('to', [])
+        if to_addrs:
+            to_display = ', '.join([
+                f"{a.get('name', '')} <{a.get('email', '')}>".strip() if isinstance(a, dict) else str(a)
+                for a in to_addrs
+            ])
+            lines.append(f"To:      {to_display}")
+
+        # CC
+        cc_addrs = message.get('cc', [])
+        if cc_addrs:
+            cc_display = ', '.join([
+                f"{a.get('name', '')} <{a.get('email', '')}>".strip() if isinstance(a, dict) else str(a)
+                for a in cc_addrs
+            ])
+            lines.append(f"Cc:      {cc_display}")
+
+        # Date
+        date = message.get('date', message.get('timestamp', ''))
+        if date:
+            lines.append(f"Date:    {date}")
+
+        # Subject
+        subject = message.get('subject', '(no subject)')
+        lines.append(f"Subject: {subject}")
+
+        # Message ID (for reference)
+        msg_id = message.get('id', '')
+        if msg_id:
+            lines.append(f"ID:      {msg_id}")
+
+        lines.append("-" * 78)
+
+        # Body
+        if include_body:
+            body = message.get('body', message.get('snippet', ''))
+            if body:
+                # Clean up the body text
+                body = body.replace('\r\n', '\n').replace('\r', '\n')
+                # Wrap long lines for readability
+                wrapped_lines = []
+                for line in body.split('\n'):
+                    if len(line) > 78:
+                        # Simple word wrap
+                        words = line.split(' ')
+                        current_line = ''
+                        for word in words:
+                            if len(current_line) + len(word) + 1 <= 78:
+                                current_line += (' ' if current_line else '') + word
+                            else:
+                                if current_line:
+                                    wrapped_lines.append(current_line)
+                                current_line = word
+                        if current_line:
+                            wrapped_lines.append(current_line)
+                    else:
+                        wrapped_lines.append(line)
+                lines.extend(wrapped_lines)
+            else:
+                lines.append("(no body content)")
+
+        lines.append("=" * 78)
+
+        return '\n'.join(lines)

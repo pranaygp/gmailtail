@@ -1,0 +1,56 @@
+# gmailtail configuration file example
+# Copy this file to gmailtail.yaml and customize as needed
+
+# Authentication settings
+auth:
+  # Path to OAuth2 credentials file downloaded from Google Cloud Console
+  credentials_file: ~/.config/gmailtail/credentials.json
+  
+  # Alternative: service account key file for server environments
+  # service_account: ~/.config/gmailtail/service-account.json
+  
+  # Token cache location
+  token_cache: ~/.config/gmailtail/tokens
+
+# Email filtering settings
+filters:
+  # Gmail search query (uses Gmail search syntax)
+  query: "label:important"
+  
+  # Alternative individual filters:
+  # from: "noreply@github.com"
+  # to: "me@example.com"
+  # subject: "alert|error|warning"
+  # labels: ["important", "inbox"]
+  # has_attachment: true
+  # unread_only: true
+  # since: "2025-01-01T00:00:00Z"
+
+# Output formatting
+output:
+  format: json-lines  # json, json-lines, compact
+  include_body: true
+  include_attachments: true
+  max_body_length: 500
+  pretty: false
+  
+  # Specify which fields to include in output
+  # fields: ["id", "subject", "from", "timestamp", "labels"]
+
+# Monitoring behavior
+monitoring:
+  poll_interval: 60        # seconds between polls
+  batch_size: 20          # messages per batch
+  tail: true              # continuous monitoring
+  # max_messages: 1000    # stop after processing this many messages
+
+# Checkpoint settings
+checkpoint:
+  checkpoint_file: ~/.config/gmailtail/checkpoint
+  checkpoint_interval: 120  # save checkpoint every 2 minutes
+  resume: true              # resume from last checkpoint on startup
+
+# Logging
+verbose: false
+quiet: false
+# log_file: ~/.config/gmailtail/gmailtail.log
